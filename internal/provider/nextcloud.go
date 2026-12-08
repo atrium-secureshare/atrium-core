@@ -13,6 +13,6 @@ const nextcloudAudience = "atrium-plugin-nextcloud"
 // Nextcloud plugin requires. It is the template for a new backend — copy this
 // file, change the audience, and (only if a call differs) embed *client to
 // override that one method.
-func NewNextcloud(baseURL, privateKeyPEM string, streamTimeout time.Duration, logger *slog.Logger) (Service, error) {
-	return newClient(baseURL, privateKeyPEM, nextcloudAudience, streamTimeout, logger)
+func NewNextcloud(baseURL, privateKeyPEM string, transferLimit time.Duration, logger *slog.Logger) (Service, error) {
+	return newClient(baseURL, privateKeyPEM, nextcloudAudience, transferLimit, logger)
 }

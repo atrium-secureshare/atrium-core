@@ -10,31 +10,31 @@ operator reference; for the security design behind these settings see
 | Variable             | Default | Purpose                                                  |
 | -------------------- | ------- | -------------------------------------------------------- |
 | `ATRIUM_ADDR`        | `:8080` | TCP listen address (`host:port`)                         |
-| `OIDC_ISSUER`        | none       | OIDC issuer URL (discovery via `.well-known`); required  |
+| `AUDIT_PSEUDONYMIZE` | `true`  | Hash recipient emails in audit events; `false` only for local dev |
+| `AUDIT_SALT`         | none       | Optional salt strengthening the audit email hash against enumeration |
+| `BRANDING_DIR`       | none       | Optional dir whose files override the embedded white-label assets, served at `/branding/` |
+| `BRAND_ACCENT_COLOR` | none       | CSS accent colour (e.g. `#2563eb`); empty keeps the theme accent |
+| `BRAND_DEFAULT_THEME`| `light` | Initial theme for first-time visitors: `light`\|`dark`           |
+| `BRAND_NAME`         | `ATRIUM`| White-label brand label (injected as `window.__ATRIUM__`)        |
+| `BRAND_SUB`          | `Secure Share` | White-label brand sub-label                               |
+| `LOG_LEVEL`          | `info`  | Technical (non-audit) log level: `debug`\|`info`\|`warn`\|`error` |
+| `MAX_TRANSFER_DURATION` | `30m` | Max duration of one upload or download, browser to plugin; Go duration, must be positive. Exceeding it answers 408 while the client is still sending, otherwise 504. Upload tokens for the plugin are valid this long |
+| `MAX_UPLOAD_SIZE`    | `104857600` | Max upload size in bytes (100 MiB); larger uploads get 413, and the value reaches the client so it rejects them before transferring |
 | `OIDC_CLIENT_ID`     | none       | OIDC client id; required                                 |
 | `OIDC_CLIENT_SECRET` | none       | Confidential-client secret (token endpoint); required    |
+| `OIDC_ISSUER`        | none       | OIDC issuer URL (discovery via `.well-known`); required  |
+| `OIDC_MFA_ACR_VALUES` | none      | Comma-separated `acr` values that count as MFA; empty disables the check |
 | `OIDC_REDIRECT_URI`  | none       | Absolute callback URL; required; https enables `Secure`  |
 | `OIDC_REQUIRE_EMAIL_VERIFIED` | `true` | Reject logins without `email_verified`; set `false` only for a dev IdP |
-| `OIDC_MFA_ACR_VALUES` | none      | Comma-separated `acr` values that count as MFA; empty disables the check |
-| `SESSION_KEY`        | none       | Base64 key (≥32 bytes) for HMAC-signed sessions; required |
+| `PROVIDER_BASE_URL`   | none       | Absolute base URL of the storage plugin app; required        |
+| `PROVIDER_JWT_PRIVATE_KEY` | none  | PEM ECDSA **P-256** private key for signing plugin tokens; required |
+| `PROVIDER_TYPE`       | none       | Storage backend to bind at startup; required. Currently supported: `nextcloud` |
 | `SESSION_ABSOLUTE_TTL` | `12h` | Absolute session lifetime, regardless of activity; Go duration (`12h`, `1h30m`), must be positive |
 | `SESSION_IDLE_TTL`   | `0`     | Sign out after this much inactivity; Go duration (`1h`, `1h30m`); `0` disables it, and it must not exceed the absolute lifetime |
+| `SESSION_KEY`        | none       | Base64 key (≥32 bytes) for HMAC-signed sessions; required |
 | `TOS_ENABLED`        | `false` | Enable the Terms-of-Service consent gate                 |
 | `TOS_PATH`           | none       | Path to the ToS Markdown file; required when enabled     |
 | `TOS_VERSION`        | hash    | Explicit ToS version label; defaults to a content-hash prefix |
-| `PROVIDER_TYPE`       | none       | Storage backend to bind at startup; required. Currently supported: `nextcloud` |
-| `PROVIDER_BASE_URL`   | none       | Absolute base URL of the storage plugin app; required        |
-| `PROVIDER_JWT_PRIVATE_KEY` | none  | PEM ECDSA **P-256** private key for signing plugin tokens; required |
-| `MAX_UPLOAD_SIZE`    | `104857600` | Max upload size in bytes (100 MiB); larger uploads get 413, and the value reaches the client so it rejects them before transferring |
-| `PROVIDER_TIMEOUT`    | `30m`   | Bounds a single download/upload transfer to the plugin    |
-| `AUDIT_PSEUDONYMIZE` | `true`  | Hash recipient emails in audit events; `false` only for local dev |
-| `AUDIT_SALT`         | none       | Optional salt strengthening the audit email hash against enumeration |
-| `LOG_LEVEL`          | `info`  | Technical (non-audit) log level: `debug`\|`info`\|`warn`\|`error` |
-| `BRANDING_DIR`       | none       | Optional dir whose files override the embedded white-label assets, served at `/branding/` |
-| `BRAND_NAME`         | `ATRIUM`| White-label brand label (injected as `window.__ATRIUM__`)        |
-| `BRAND_SUB`          | `Secure Share` | White-label brand sub-label                               |
-| `BRAND_ACCENT_COLOR` | none       | CSS accent colour (e.g. `#2563eb`); empty keeps the theme accent |
-| `BRAND_DEFAULT_THEME`| `light` | Initial theme for first-time visitors: `light`\|`dark`           |
 
 ## Session timeouts
 

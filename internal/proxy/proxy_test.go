@@ -21,11 +21,13 @@ import (
 const testEmail = "User@Example.com"
 
 // fakeProvider is a scripted Streamer for the proxy handlers. It records what it
-// was called with and always drains the upload body so a MaxBytesReader trips.
+// was called with and drains the upload body so a MaxBytesReader trips, unless
+// leaveBody makes it fail while the client is still sending.
 type fakeProvider struct {
 	content     *provider.Content
 	downloadErr error
 	uploadErr   error
+	leaveBody   bool
 
 	calledDownload bool
 	calledUpload   bool
@@ -58,6 +60,9 @@ func (f *fakeProvider) DownloadFolderFile(_ context.Context, shareID, fileID, em
 func (f *fakeProvider) Upload(_ context.Context, shareID, email, filename, contentType, path, mtime string, body io.Reader) error {
 	f.calledUpload, f.gotShareID, f.gotEmail = true, shareID, email
 	f.gotFilename, f.gotType, f.gotPath, f.gotMtime = filename, contentType, path, mtime
+	if f.leaveBody {
+		return f.uploadErr
+	}
 	b, err := io.ReadAll(body)
 	f.gotBody = b
 	if err != nil {
@@ -159,6 +164,8 @@ func TestHandleDownloadErrorMapping(t *testing.T) {
 		{"forbidden", provider.ErrForbidden, http.StatusForbidden, audit.EventAccessDenied},
 		{"gone", provider.ErrShareGone, http.StatusGone, audit.EventShareExpired},
 		{"unexpected", provider.ErrUnexpectedStatus, http.StatusInternalServerError, ""},
+		{"token rejected", provider.ErrTokenRejected, http.StatusBadGateway, ""},
+		{"transfer too long", provider.ErrTransferTooLong, http.StatusGatewayTimeout, ""},
 		{"unreachable", context.DeadlineExceeded, http.StatusServiceUnavailable, ""},
 	}
 	for _, tc := range cases {
@@ -206,6 +213,86 @@ func TestHandleUploadSuccess(t *testing.T) {
 	}
 	assertAudit(t, auditBuf, audit.EventUploadStart)
 	assertOperational(t, auditBuf, audit.EventUploadComplete)
+}
+
+// TestHandleUploadErrorMapping checks that a failed upload answers by its cause
+// and logs that cause; only a denial of the recipient is audited as one.
+func TestHandleUploadErrorMapping(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		leaveBody  bool
+		wantStatus int
+		wantLine   map[string]any // the line naming the cause
+	}{
+		{
+			name:       "token rejected",
+			err:        &provider.StatusError{Err: provider.ErrTokenRejected, Status: http.StatusForbidden, Code: "token_expired"},
+			wantStatus: http.StatusBadGateway,
+			wantLine: map[string]any{
+				"level": "ERROR",
+				"msg":   "provider upload rejected the core token",
+				"error": "provider rejected the core token: 403 token_expired",
+			},
+		},
+		{
+			name:       "limit after the body",
+			err:        provider.ErrTransferTooLong,
+			wantStatus: http.StatusGatewayTimeout,
+			wantLine: map[string]any{
+				"level": "WARN",
+				"msg":   "provider upload exceeded the maximum transfer duration",
+			},
+		},
+		{
+			name:       "limit while the client is sending",
+			err:        provider.ErrTransferTooLong,
+			leaveBody:  true,
+			wantStatus: http.StatusRequestTimeout,
+			wantLine: map[string]any{
+				"level": "WARN",
+				"msg":   "upload exceeded the maximum transfer duration while the client was still sending",
+			},
+		},
+		{
+			name:       "recipient denied",
+			err:        &provider.StatusError{Err: provider.ErrForbidden, Status: http.StatusForbidden, Code: "upload_forbidden"},
+			wantStatus: http.StatusForbidden,
+			wantLine: map[string]any{
+				"level":          "AUDIT",
+				"msg":            audit.EventAccessDenied,
+				"reason":         "forbidden",
+				"provider_error": "upload_forbidden",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, logBuf := newProxy(&fakeProvider{uploadErr: tc.err, leaveBody: tc.leaveBody}, 1<<20)
+			req := authedRequest(http.MethodPost, "/api/shares/s1/upload", strings.NewReader("x"))
+			req.Header.Set("X-Atrium-Filename", "f.bin")
+			rec := httptest.NewRecorder()
+			p.HandleUpload(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tc.wantStatus)
+			}
+			assertAudit(t, logBuf, audit.EventUploadStart)
+			msg := tc.wantLine["msg"].(string)
+			line := logLine(t, logBuf, msg)
+			if line == nil {
+				t.Fatalf("no line %q in %q", msg, logBuf.String())
+			}
+			for k, want := range tc.wantLine {
+				if line[k] != want {
+					t.Errorf("%s = %v, want %v", k, line[k], want)
+				}
+			}
+			if msg != audit.EventAccessDenied && logLine(t, logBuf, audit.EventAccessDenied) != nil {
+				t.Error("audited access-denied for a fault that is not the recipient's")
+			}
+		})
+	}
 }
 
 func TestHandleUploadForwardsMtime(t *testing.T) {
@@ -404,6 +491,22 @@ func assertNoAudit(t *testing.T, buf *bytes.Buffer) {
 			t.Errorf("expected no audit event, got %q", scanner.Text())
 		}
 	}
+}
+
+// logLine returns the first line logged with msg, or nil.
+func logLine(t *testing.T, buf *bytes.Buffer, msg string) map[string]any {
+	t.Helper()
+	scanner := bufio.NewScanner(bytes.NewReader(buf.Bytes()))
+	for scanner.Scan() {
+		var ev map[string]any
+		if err := json.Unmarshal(scanner.Bytes(), &ev); err != nil {
+			t.Fatalf("log line not JSON: %v (%q)", err, scanner.Text())
+		}
+		if ev["msg"] == msg {
+			return ev
+		}
+	}
+	return nil
 }
 
 // assertOperational checks that an INFO-level (non-audit) line for event was

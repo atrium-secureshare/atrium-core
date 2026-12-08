@@ -1,13 +1,14 @@
 // Package provider is the storage-agnostic seam between the core and a storage
 // backend. Service is the one contract the core depends on; a concrete backend is
 // a thin constructor over the shared REST client (see client.go, nextcloud.go).
-// Every request carries a short-lived ES256 JWT the backend verifies against the
+// Every request carries a fresh ES256 JWT the backend verifies against the
 // core's public key, so the backend only acts on calls the core signed.
 package provider
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 )
@@ -44,9 +45,13 @@ type Service interface {
 // conditions. Response bodies are never surfaced, so backend internals cannot leak
 // to recipients.
 var (
-	// ErrForbidden maps a 403 from the backend: the trust relationship or an
-	// authorization check (email/share binding) was rejected.
+	// ErrForbidden maps a 403 from the backend that denies the recipient, e.g. the
+	// email/share binding or the share mode.
 	ErrForbidden = errors.New("provider denied the request")
+	// ErrTokenRejected maps a 403 whose code says the backend refused the core's
+	// token (expired, bad signature, no trust configured): an operator fault,
+	// never the recipient's.
+	ErrTokenRejected = errors.New("provider rejected the core token")
 	// ErrShareNotFound maps a 404: the share does not exist or was revoked.
 	ErrShareNotFound = errors.New("share not found")
 	// ErrShareGone maps a 410 (expired or download limit reached), kept distinct
@@ -57,7 +62,29 @@ var (
 	ErrTrustNotConfigured = errors.New("provider trust relationship not configured")
 	// ErrUnexpectedStatus is returned for any other non-2xx backend response.
 	ErrUnexpectedStatus = errors.New("unexpected provider response")
+	// ErrTransferTooLong is returned when a file transfer runs past the transfer
+	// limit the client was built with.
+	ErrTransferTooLong = errors.New("transfer exceeded the maximum duration")
 )
+
+// StatusError is a non-2xx backend response. It unwraps to the sentinel its
+// status and code map to. Code is the backend's machine-readable error code,
+// empty when the body carried none; it names the cause in logs.
+type StatusError struct {
+	Err    error
+	Status int
+	Code   string
+}
+
+func (e *StatusError) Error() string {
+	msg := fmt.Sprintf("%v: %d", e.Err, e.Status)
+	if e.Code != "" {
+		msg += " " + e.Code
+	}
+	return msg
+}
+
+func (e *StatusError) Unwrap() error { return e.Err }
 
 // Content is a streamed file body from the backend together with the headers a
 // download response needs. Body must be closed by the caller.

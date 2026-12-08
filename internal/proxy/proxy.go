@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/atrium-secureshare/atrium-core/internal/audit"
 	"github.com/atrium-secureshare/atrium-core/internal/auth"
@@ -156,6 +157,13 @@ func (p *Proxy) HandleUpload(w http.ResponseWriter, r *http.Request) {
 			p.tooLarge(w)
 			return
 		}
+		// With the body still arriving, the time went to the client. Once it is
+		// read, the provider was too slow, which writeProviderError answers.
+		if errors.Is(err, provider.ErrTransferTooLong) && !body.eof.Load() {
+			p.logger.Warn("upload exceeded the maximum transfer duration while the client was still sending", "share_id", shareID, "error", err)
+			http.Error(w, transferTooLong, http.StatusRequestTimeout)
+			return
+		}
 		p.writeProviderError(w, r, "upload", shareID, session.Email, err)
 		return
 	}
@@ -165,21 +173,30 @@ func (p *Proxy) HandleUpload(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
+// transferTooLong answers a transfer cut by the maximum transfer duration.
+const transferTooLong = "Transfer took longer than the maximum duration"
+
 // writeProviderError maps a provider error to a recipient-facing status without
 // leaking backend detail. Known share conditions are audited as denied access;
-// an unexpected status (500) or transport failure (503) is an operator fault, so
-// only logged technically.
+// a rejected token (502), an exceeded transfer duration (504), an unexpected
+// status (500) or a transport failure (503) is only logged technically.
 func (p *Proxy) writeProviderError(w http.ResponseWriter, r *http.Request, op, shareID, email string, err error) {
 	switch {
 	case errors.Is(err, provider.ErrShareNotFound):
-		audit.Log(p.logger, r, audit.LevelAudit, audit.EventAccessDenied, append(shareAttrs(shareID, email), slog.String("reason", "share_not_found"))...)
+		p.auditDenied(r, shareID, email, "share_not_found", err)
 		http.Error(w, "Share not found", http.StatusNotFound)
 	case errors.Is(err, provider.ErrForbidden):
-		audit.Log(p.logger, r, audit.LevelAudit, audit.EventAccessDenied, append(shareAttrs(shareID, email), slog.String("reason", "forbidden"))...)
+		p.auditDenied(r, shareID, email, "forbidden", err)
 		http.Error(w, "Access denied", http.StatusForbidden)
 	case errors.Is(err, provider.ErrShareGone):
 		audit.Log(p.logger, r, audit.LevelAudit, audit.EventShareExpired, shareAttrs(shareID, email)...)
 		http.Error(w, "Share expired or download limit reached", http.StatusGone)
+	case errors.Is(err, provider.ErrTokenRejected):
+		p.logger.Error("provider "+op+" rejected the core token", "share_id", shareID, "error", err)
+		http.Error(w, "An error occurred", http.StatusBadGateway)
+	case errors.Is(err, provider.ErrTransferTooLong):
+		p.logger.Warn("provider "+op+" exceeded the maximum transfer duration", "share_id", shareID, "error", err)
+		http.Error(w, transferTooLong, http.StatusGatewayTimeout)
 	case errors.Is(err, provider.ErrUnexpectedStatus):
 		p.logger.Error("provider "+op+" failed", "share_id", shareID, "error", err)
 		http.Error(w, "An error occurred", http.StatusInternalServerError)
@@ -187,6 +204,17 @@ func (p *Proxy) writeProviderError(w http.ResponseWriter, r *http.Request, op, s
 		p.logger.Error("provider "+op+" unreachable", "share_id", shareID, "error", err)
 		http.Error(w, "Service temporarily unavailable", http.StatusServiceUnavailable)
 	}
+}
+
+// auditDenied records access-denied. provider_error carries the provider's code,
+// which names the cause where reason cannot.
+func (p *Proxy) auditDenied(r *http.Request, shareID, email, reason string, err error) {
+	attrs := append(shareAttrs(shareID, email), slog.String("reason", reason))
+	var se *provider.StatusError
+	if errors.As(err, &se) && se.Code != "" {
+		attrs = append(attrs, slog.String("provider_error", se.Code))
+	}
+	audit.Log(p.logger, r, audit.LevelAudit, audit.EventAccessDenied, attrs...)
 }
 
 // tooLarge answers a rejected oversize upload with 413 and the configured limit.
@@ -200,14 +228,20 @@ func shareAttrs(shareID, email string) []slog.Attr {
 }
 
 // countingReader wraps a reader and records how many bytes were read, so an
-// upload can be audited with the number of bytes actually streamed.
+// upload can be audited with the number of bytes actually streamed, and whether
+// it reached the end. eof is atomic because the transport reads the body in its
+// own goroutine, which can outlive a failed Upload call.
 type countingReader struct {
-	r io.Reader
-	n int64
+	r   io.Reader
+	n   int64
+	eof atomic.Bool
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
+	if err == io.EOF {
+		c.eof.Store(true)
+	}
 	return n, err
 }

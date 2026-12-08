@@ -18,10 +18,19 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 )
 
+// testTransferLimit differs from tokenTTL, so a token's lifetime shows which of
+// the two it got.
+const testTransferLimit = 10 * time.Minute
+
 func newTestClient(t *testing.T, baseURL string) *client {
 	t.Helper()
+	return newTestClientWithLimit(t, baseURL, testTransferLimit)
+}
+
+func newTestClientWithLimit(t *testing.T, baseURL string, transferLimit time.Duration) *client {
+	t.Helper()
 	key := newP256(t)
-	c, err := newClient(baseURL, sec1PEM(t, key), nextcloudAudience, 30*time.Second, discardLogger())
+	c, err := newClient(baseURL, sec1PEM(t, key), nextcloudAudience, transferLimit, discardLogger())
 	if err != nil {
 		t.Fatalf("newClient: %v", err)
 	}
@@ -116,10 +125,29 @@ func TestCreateTokenContract(t *testing.T) {
 	if claims["iss"] != tokenIssuer || claims["aud"] != c.audience {
 		t.Errorf("iss/aud = %v/%v, want %s/%s", claims["iss"], claims["aud"], tokenIssuer, c.audience)
 	}
-	// exp - iat must never exceed the 30s TTL.
-	iat, exp := claims["iat"].(float64), claims["exp"].(float64)
-	if d := exp - iat; d != tokenTTL.Seconds() {
-		t.Errorf("exp-iat = %vs, want %vs", d, tokenTTL.Seconds())
+}
+
+// TestCreateTokenLifetime pins the lifetime per action: the plugin checks an
+// upload token only after the whole body has arrived, so it lives as long as the
+// transfer limit; every other token keeps the short TTL.
+func TestCreateTokenLifetime(t *testing.T) {
+	c := newTestClient(t, "https://provider.example")
+	for action, want := range map[string]time.Duration{
+		"upload":        testTransferLimit,
+		"download":      tokenTTL,
+		"download-file": tokenTTL,
+		"list-folder":   tokenTTL,
+		"list-shares":   tokenTTL,
+		"healthcheck":   tokenTTL,
+	} {
+		token, err := c.createToken("s1", "a@b.c", action, ClientMeta{})
+		if err != nil {
+			t.Fatalf("createToken(%s): %v", action, err)
+		}
+		_, claims := c.parseToken(t, token)
+		if d := claims["exp"].(float64) - claims["iat"].(float64); d != want.Seconds() {
+			t.Errorf("%s: exp-iat = %vs, want %vs", action, d, want.Seconds())
+		}
 	}
 }
 
@@ -174,30 +202,57 @@ func providerStub(t *testing.T, wantAction string, status int, body string) *htt
 	return srv
 }
 
-// TestMapErrorStatus is the single, white-box test of the status → sentinel
+// TestMapError is the single, white-box test of the status and code → sentinel
 // choke-point every Client method funnels non-2xx responses through. The
 // per-method tests below no longer re-assert this table; they only keep each
 // method's real HTTP error path (and its action claim) exercised.
-func TestMapErrorStatus(t *testing.T) {
+func TestMapError(t *testing.T) {
 	cases := []struct {
-		name      string
-		status    int
-		wantErr   error
-		wantInMsg string // when set, the message must embed this (e.g. the raw code)
+		name    string
+		status  int
+		code    string
+		wantErr error
+		wantMsg string // when set, the exact message, which logs and docs rely on
 	}{
-		{"forbidden", http.StatusForbidden, ErrForbidden, ""},
-		{"not found", http.StatusNotFound, ErrShareNotFound, ""},
-		{"gone", http.StatusGone, ErrShareGone, ""},
-		{"unexpected embeds code", http.StatusInternalServerError, ErrUnexpectedStatus, "500"},
+		{"expired token", http.StatusForbidden, "token_expired", ErrTokenRejected, "provider rejected the core token: 403 token_expired"},
+		{"plugin capping the lifetime", http.StatusForbidden, "ttl_exceeded", ErrTokenRejected, ""},
+		{"no trust", http.StatusForbidden, "trust_not_configured", ErrTokenRejected, ""},
+		{"recipient denied", http.StatusForbidden, "upload_forbidden", ErrForbidden, ""},
+		{"403 without a code stays a denial", http.StatusForbidden, "", ErrForbidden, ""},
+		{"not found", http.StatusNotFound, "folder_not_found", ErrShareNotFound, ""},
+		{"gone", http.StatusGone, "download_limit_reached", ErrShareGone, ""},
+		{"unexpected", http.StatusRequestEntityTooLarge, "", ErrUnexpectedStatus, "unexpected provider response: 413"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := mapErrorStatus(tc.status)
+			err := mapError(tc.status, tc.code)
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("mapErrorStatus(%d) = %v, want %v", tc.status, err, tc.wantErr)
+				t.Fatalf("mapError(%d, %q) = %v, want %v", tc.status, tc.code, err, tc.wantErr)
 			}
-			if tc.wantInMsg != "" && !strings.Contains(err.Error(), tc.wantInMsg) {
-				t.Errorf("message %q does not embed %q", err.Error(), tc.wantInMsg)
+			if errors.Is(err, ErrTokenRejected) && errors.Is(err, ErrForbidden) {
+				t.Error("a rejected token must not count as a denial")
+			}
+			var se *StatusError
+			if !errors.As(err, &se) || se.Status != tc.status || se.Code != tc.code {
+				t.Errorf("err = %#v, want a StatusError carrying %d %q", err, tc.status, tc.code)
+			}
+			if tc.wantMsg != "" && err.Error() != tc.wantMsg {
+				t.Errorf("message = %q, want %q", err.Error(), tc.wantMsg)
+			}
+		})
+	}
+}
+
+func TestErrorCode(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"plugin error":        {`{"error":"token_expired"}`, "token_expired"},
+		"html error page":     {`<html><body>413 Request Entity Too Large</body></html>`, ""},
+		"empty":               {``, ""},
+		"code past the bound": {`{"pad":"` + strings.Repeat("x", 2<<10) + `","error":"token_expired"}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := errorCode(strings.NewReader(tc.body)); got != tc.want {
+				t.Errorf("errorCode = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -307,16 +362,78 @@ func TestUploadOmitsEmptyMtime(t *testing.T) {
 	}
 }
 
-// TestUploadStatusMapping keeps Upload's real HTTP error path and its "upload"
-// action claim (asserted only in providerStub) under test with one representative
-// status; the full status → sentinel table is TestMapErrorStatus.
+// TestUploadStatusMapping keeps Upload's real HTTP error path, including reading
+// the plugin's code, and its "upload" action claim (asserted only in
+// providerStub) under test with one representative response; the full table is
+// TestMapError.
 func TestUploadStatusMapping(t *testing.T) {
-	srv := providerStub(t, "upload", http.StatusForbidden, "backend detail")
+	srv := providerStub(t, "upload", http.StatusForbidden, `{"error":"token_expired"}`)
 	c := newTestClient(t, srv.URL)
 	err := c.Upload(context.Background(), "s1", "a@b.c", "f.txt", "text/plain", "", "", strings.NewReader("x"))
-	if !errors.Is(err, ErrForbidden) {
-		t.Errorf("err = %v, want ErrForbidden", err)
+	if !errors.Is(err, ErrTokenRejected) {
+		t.Errorf("err = %v, want ErrTokenRejected", err)
 	}
+}
+
+// trickle is an upload body from a slow client: a byte at a time, never ending.
+// It has to keep delivering, because after a cancel the transport still waits
+// for its pending body read before it returns.
+type trickle struct{}
+
+func (trickle) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	time.Sleep(5 * time.Millisecond)
+	p[0] = 'x'
+	return 1, nil
+}
+
+// TestTransferLimit covers the deadline every file transfer runs under. Its own
+// cause tells it apart from any other deadline, such as a dial timeout, which
+// also matches context.DeadlineExceeded.
+func TestTransferLimit(t *testing.T) {
+	// The plugin waits for a body the client never finishes.
+	drain := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+	}))
+	t.Cleanup(drain.Close)
+
+	t.Run("upload cut by the limit", func(t *testing.T) {
+		c := newTestClientWithLimit(t, drain.URL, 50*time.Millisecond)
+		err := c.Upload(context.Background(), "s1", "a@b.c", "f.bin", "application/octet-stream", "", "", trickle{})
+		if !errors.Is(err, ErrTransferTooLong) {
+			t.Errorf("err = %v, want ErrTransferTooLong", err)
+		}
+	})
+
+	t.Run("another deadline is not the limit", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		c := newTestClientWithLimit(t, drain.URL, time.Minute)
+		err := c.Upload(ctx, "s1", "a@b.c", "f.bin", "application/octet-stream", "", "", trickle{})
+		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrTransferTooLong) {
+			t.Errorf("err = %v, want context.DeadlineExceeded without ErrTransferTooLong", err)
+		}
+	})
+
+	t.Run("download cut mid-stream", func(t *testing.T) {
+		stall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		}))
+		t.Cleanup(stall.Close)
+		c := newTestClientWithLimit(t, stall.URL, 50*time.Millisecond)
+		content, err := c.Download(context.Background(), "s1", "a@b.c")
+		if err != nil {
+			t.Fatalf("Download: %v", err)
+		}
+		defer content.Body.Close()
+		if _, err := io.ReadAll(content.Body); !errors.Is(err, ErrTransferTooLong) {
+			t.Errorf("read err = %v, want ErrTransferTooLong", err)
+		}
+	})
 }
 
 func TestListFolder(t *testing.T) {

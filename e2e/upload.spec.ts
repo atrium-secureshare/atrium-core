@@ -72,6 +72,19 @@ test.describe('Upload and permission modes', () => {
     ).toHaveCount(0)
   })
 
+  // The status is mocked: reaching the real transfer limit takes a throttled
+  // upload and would be flaky. The Go tests cover how the core picks it.
+  for (const status of [408, 504]) {
+    test(`upload over the time limit (${status}): says so`, async ({ authed }) => {
+      await authed.route('**/api/shares/*/upload*', (route) => route.fulfill({ status }))
+      await authed.getByRole('button', { name: 'Ordner öffnen: Projekt' }).click()
+      await upload(authed)
+      await expect(
+        authed.getByText('«bericht.txt» konnte nicht in der erlaubten Zeit hochgeladen werden'),
+      ).toBeVisible()
+    })
+  }
+
   test('dropzone: upload accepted, contents never listed', async ({ authed }) => {
     await authed.getByRole('button', { name: 'Ordner öffnen: Briefkasten' }).click()
     await expect(authed.getByRole('note')).toContainText('Dropzone')

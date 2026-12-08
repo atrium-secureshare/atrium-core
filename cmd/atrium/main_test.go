@@ -34,9 +34,9 @@ func testSigningKeyPEM(t *testing.T) string {
 func TestNewProviderSelectsBackend(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	base := config.ProviderConfig{
-		BaseURL:       "https://provider.example",
-		PrivateKeyPEM: testSigningKeyPEM(t),
-		StreamTimeout: time.Minute,
+		BaseURL:             "https://provider.example",
+		PrivateKeyPEM:       testSigningKeyPEM(t),
+		MaxTransferDuration: time.Minute,
 	}
 
 	t.Run("nextcloud", func(t *testing.T) {
