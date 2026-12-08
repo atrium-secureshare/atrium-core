@@ -1,3 +1,4 @@
+import { utimesSync, writeFileSync } from 'node:fs'
 import { test, expect } from './fixtures'
 
 // Upload and permission-mode specs (Tier 1). Each folder mode has distinct
@@ -38,6 +39,19 @@ test.describe('Upload and permission modes', () => {
     const contents = authed.getByRole('list', { name: 'Ordnerinhalt' })
     await expect(contents.getByText('bericht.txt')).toBeVisible()
     await expect(contents.getByText('Ihr Upload')).toBeVisible()
+  })
+
+  test('upload: sends the file\'s modification date', async ({ authed }, testInfo) => {
+    // A file on disk, so the browser reports its real mtime as File.lastModified.
+    const path = testInfo.outputPath('alt.txt')
+    writeFileSync(path, 'inhalt')
+    const mtime = new Date('2020-01-01T00:00:00Z')
+    utimesSync(path, mtime, mtime)
+
+    await authed.getByRole('button', { name: 'Ordner öffnen: Projekt' }).click()
+    const request = authed.waitForRequest((r) => r.url().includes('/upload'))
+    await authed.locator('input[type="file"]').setInputFiles(path)
+    expect((await request).headers()['x-atrium-mtime']).toBe('1577836800')
   })
 
   test('oversize file: rejected client-side, naming the limit', async ({ authed }) => {

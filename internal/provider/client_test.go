@@ -258,11 +258,12 @@ func TestDownloadStatusMapping(t *testing.T) {
 
 func TestUploadForwardsBodyAndHeaders(t *testing.T) {
 	const payload = "uploaded bytes"
-	var gotBody, gotName, gotType, gotMethod, gotPath, gotQueryPath string
+	var gotBody, gotName, gotType, gotMtime, gotMethod, gotPath, gotQueryPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMethod, gotPath = r.Method, r.URL.Path
 		gotQueryPath = r.URL.Query().Get("path")
 		gotName = r.Header.Get("X-Atrium-Filename")
+		gotMtime = r.Header.Get("X-Atrium-Mtime")
 		gotType = r.Header.Get("Content-Type")
 		b, _ := io.ReadAll(r.Body)
 		gotBody = string(b)
@@ -271,7 +272,7 @@ func TestUploadForwardsBodyAndHeaders(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(t, srv.URL)
-	err := c.Upload(context.Background(), "s1", "a@b.c", "report.txt", "text/plain", "docs/inbox", strings.NewReader(payload))
+	err := c.Upload(context.Background(), "s1", "a@b.c", "report.txt", "text/plain", "docs/inbox", "1577836800", strings.NewReader(payload))
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
 	}
@@ -284,6 +285,26 @@ func TestUploadForwardsBodyAndHeaders(t *testing.T) {
 	if gotName != "report.txt" || gotType != "text/plain" || gotBody != payload {
 		t.Errorf("forwarded name/type/body = %q / %q / %q", gotName, gotType, gotBody)
 	}
+	if gotMtime != "1577836800" {
+		t.Errorf("forwarded mtime = %q, want 1577836800", gotMtime)
+	}
+}
+
+func TestUploadOmitsEmptyMtime(t *testing.T) {
+	sent := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, sent = r.Header["X-Atrium-Mtime"]
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(srv.Close)
+
+	c := newTestClient(t, srv.URL)
+	if err := c.Upload(context.Background(), "s1", "a@b.c", "f.txt", "text/plain", "", "", strings.NewReader("x")); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if sent {
+		t.Error("X-Atrium-Mtime sent for an empty mtime, want it omitted")
+	}
 }
 
 // TestUploadStatusMapping keeps Upload's real HTTP error path and its "upload"
@@ -292,7 +313,7 @@ func TestUploadForwardsBodyAndHeaders(t *testing.T) {
 func TestUploadStatusMapping(t *testing.T) {
 	srv := providerStub(t, "upload", http.StatusForbidden, "backend detail")
 	c := newTestClient(t, srv.URL)
-	err := c.Upload(context.Background(), "s1", "a@b.c", "f.txt", "text/plain", "", strings.NewReader("x"))
+	err := c.Upload(context.Background(), "s1", "a@b.c", "f.txt", "text/plain", "", "", strings.NewReader("x"))
 	if !errors.Is(err, ErrForbidden) {
 		t.Errorf("err = %v, want ErrForbidden", err)
 	}

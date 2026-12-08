@@ -30,8 +30,9 @@ type Service interface {
 	// caller closes Content.Body.
 	DownloadFolderFile(ctx context.Context, shareID, fileID, email string) (*Content, error)
 	// Upload streams a file body into a share at a relative path (empty for the
-	// share root).
-	Upload(ctx context.Context, shareID, email, filename, contentType, path string, body io.Reader) error
+	// share root). mtime is the client's modification date in Unix seconds, or
+	// empty; the backend validates and applies it.
+	Upload(ctx context.Context, shareID, email, filename, contentType, path, mtime string, body io.Reader) error
 	// HealthCheck verifies the trust relationship with the backend.
 	HealthCheck(ctx context.Context) error
 	// PublicKeyPEM returns the core signing key's public half, backend-independent,

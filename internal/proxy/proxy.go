@@ -25,7 +25,7 @@ import (
 type Streamer interface {
 	Download(ctx context.Context, shareID, email string) (*provider.Content, error)
 	DownloadFolderFile(ctx context.Context, shareID, fileID, email string) (*provider.Content, error)
-	Upload(ctx context.Context, shareID, email, filename, contentType, path string, body io.Reader) error
+	Upload(ctx context.Context, shareID, email, filename, contentType, path, mtime string, body io.Reader) error
 }
 
 // Proxy holds the collaborators for the stream-proxy handlers.
@@ -135,13 +135,22 @@ func (p *Proxy) HandleUpload(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength >= 0 {
 		startAttrs = append(startAttrs, slog.Int64("file_size", r.ContentLength))
 	}
+	// The client's modification date is forwarded only as a base-10 integer; the
+	// provider enforces the range. It is audited as an attribute, so the record's
+	// own time stays the upload time.
+	mtime := r.Header.Get("X-Atrium-Mtime")
+	if sec, err := strconv.ParseInt(mtime, 10, 64); err == nil {
+		startAttrs = append(startAttrs, slog.Int64("file_mtime", sec))
+	} else {
+		mtime = ""
+	}
 	audit.Log(p.logger, r, audit.LevelAudit, audit.EventUploadStart, startAttrs...)
 
 	// Count the bytes actually streamed so the completion event reports the real
 	// size, not the declared Content-Length.
 	body := &countingReader{r: http.MaxBytesReader(w, r.Body, p.maxUploadSize)}
 	ctx := provider.ContextWithMeta(r.Context(), provider.MetaFromRequest(r))
-	if err := p.provider.Upload(ctx, shareID, session.Email, filename, r.Header.Get("Content-Type"), path, body); err != nil {
+	if err := p.provider.Upload(ctx, shareID, session.Email, filename, r.Header.Get("Content-Type"), path, mtime, body); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
 			p.tooLarge(w)

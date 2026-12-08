@@ -66,7 +66,7 @@ func (stubProvider) DownloadFolderFile(context.Context, string, string, string) 
 	return nil, provider.ErrShareNotFound
 }
 
-func (stubProvider) Upload(context.Context, string, string, string, string, string, io.Reader) error {
+func (stubProvider) Upload(context.Context, string, string, string, string, string, string, io.Reader) error {
 	return provider.ErrShareNotFound
 }
 
