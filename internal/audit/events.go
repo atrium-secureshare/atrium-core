@@ -31,4 +31,5 @@ const (
 	EventListFolder       = "list-folder"
 	EventDownloadComplete = "download-complete"
 	EventUploadComplete   = "upload-complete"
+	EventUploadAborted    = "upload-aborted"
 )

@@ -115,7 +115,7 @@ whether it is an audit record (`audit.LevelAudit`) or an operational one
 The audit trail (`LevelAudit`): login, login-failed, accept-tos, download-start,
 upload-start, access-denied, share-expired. Logged operationally at INFO instead
 (subject to `LOG_LEVEL`, off the trail): logout, the listings (list-shares,
-list-folder) and the transfer completions (download-complete, upload-complete).
+list-folder) and the transfer completions (download-complete, upload-complete, upload-aborted).
 A listing is not data access, and a completion only annotates its start event
 with the bytes transferred. An operator who needs listings in the WORM trail
 runs `LOG_LEVEL=info` and forwards the whole stream, not only the `AUDIT` lines.

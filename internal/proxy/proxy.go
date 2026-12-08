@@ -152,6 +152,13 @@ func (p *Proxy) HandleUpload(w http.ResponseWriter, r *http.Request) {
 	body := &countingReader{r: http.MaxBytesReader(w, r.Body, p.maxUploadSize)}
 	ctx := provider.ContextWithMeta(r.Context(), provider.MetaFromRequest(r))
 	if err := p.provider.Upload(ctx, shareID, session.Email, filename, r.Header.Get("Content-Type"), path, mtime, body); err != nil {
+		// A cancelled request means the recipient went away, so no one is left to
+		// answer and the provider is not at fault.
+		if r.Context().Err() != nil {
+			audit.Log(p.logger, r, slog.LevelInfo, audit.EventUploadAborted,
+				append(shareAttrs(shareID, session.Email), slog.String("file_name", filename), slog.Int64("bytes_received", body.n.Load()))...)
+			return
+		}
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
 			p.tooLarge(w)
@@ -169,7 +176,7 @@ func (p *Proxy) HandleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	audit.Log(p.logger, r, slog.LevelInfo, audit.EventUploadComplete,
-		append(shareAttrs(shareID, session.Email), slog.String("file_name", filename), slog.Int64("file_size", body.n))...)
+		append(shareAttrs(shareID, session.Email), slog.String("file_name", filename), slog.Int64("file_size", body.n.Load()))...)
 	w.WriteHeader(http.StatusCreated)
 }
 
@@ -229,17 +236,17 @@ func shareAttrs(shareID, email string) []slog.Attr {
 
 // countingReader wraps a reader and records how many bytes were read, so an
 // upload can be audited with the number of bytes actually streamed, and whether
-// it reached the end. eof is atomic because the transport reads the body in its
+// it reached the end. Both are atomic because the transport reads the body in its
 // own goroutine, which can outlive a failed Upload call.
 type countingReader struct {
 	r   io.Reader
-	n   int64
+	n   atomic.Int64
 	eof atomic.Bool
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
-	c.n += int64(n)
+	c.n.Add(int64(n))
 	if err == io.EOF {
 		c.eof.Store(true)
 	}

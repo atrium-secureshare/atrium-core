@@ -433,6 +433,30 @@ func TestHandleUploadInterruptedMidStream(t *testing.T) {
 	}
 }
 
+func TestHandleUploadCancelledByRecipient(t *testing.T) {
+	// A recipient who cancels the upload cancels the request context, so the
+	// provider call fails with context.Canceled. That is no provider fault.
+	p, logBuf := newProxy(&fakeProvider{uploadErr: context.Canceled}, 1<<20)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := authedRequest(http.MethodPost, "/api/shares/s1/upload", strings.NewReader("abc"))
+	req = req.WithContext(auth.NewContext(ctx, auth.SessionData{Email: testEmail}))
+	req.Header.Set("X-Atrium-Filename", "f.bin")
+	rec := httptest.NewRecorder()
+	p.HandleUpload(rec, req)
+
+	ev := assertOperational(t, logBuf, audit.EventUploadAborted)
+	if ev["bytes_received"] != float64(3) {
+		t.Errorf("bytes_received = %v, want 3", ev["bytes_received"])
+	}
+	if line := logLine(t, logBuf, "provider upload unreachable"); line != nil {
+		t.Errorf("logged a provider fault for a cancelled upload: %v", line)
+	}
+	if rec.Body.Len() != 0 {
+		t.Errorf("body = %q, want no response for a recipient who left", rec.Body.String())
+	}
+}
+
 func TestHandlersRequireSession(t *testing.T) {
 	p, _ := newProxy(&fakeProvider{}, 1<<20)
 	for _, tc := range []struct {
