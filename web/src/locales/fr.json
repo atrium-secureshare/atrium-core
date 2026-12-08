@@ -78,6 +78,7 @@
     "uploaded": "« {{name}} » envoyé",
     "uploadFailed": "« {{name}} » n’a pas pu être envoyé",
     "tooLarge": "« {{name}} » dépasse la taille maximale de {{size}}",
+    "timedOut": "« {{name}} » n’a pas pu être envoyé dans le délai imparti",
     "title": "Envoyer des fichiers",
     "busy": "« {{name}} » en cours d’envoi …",
     "idle": "Déposez les fichiers ici ou cliquez pour les envoyer"

@@ -40,6 +40,17 @@ export function UploadDropzone({
     return t('upload.tooLarge', { name, size: formatSize(maxUploadSize) })
   }
 
+  // A proxy in front of the core answers 408 and 504 on its own timeouts too, so
+  // the message names no duration.
+  function failureToast(err: unknown, name: string): string {
+    if (!(err instanceof ApiError)) return t('upload.uploadFailed', { name })
+    if (err.status === 413) return tooLargeToast(name)
+    if (err.status === 408 || err.status === 504) {
+      return t('upload.timedOut', { name })
+    }
+    return t('upload.uploadFailed', { name })
+  }
+
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0 || busy) return
     for (const file of Array.from(files)) {
@@ -56,11 +67,7 @@ export function UploadDropzone({
         )
         onToast(t('upload.uploaded', { name: file.name }))
       } catch (err) {
-        onToast(
-          err instanceof ApiError && err.status === 413
-            ? tooLargeToast(file.name)
-            : t('upload.uploadFailed', { name: file.name }),
-        )
+        onToast(failureToast(err, file.name))
       }
     }
     setBusy(null)

@@ -78,6 +78,7 @@
     "uploaded": "«{{name}}» hochgeladen",
     "uploadFailed": "«{{name}}» konnte nicht hochgeladen werden",
     "tooLarge": "«{{name}}» überschreitet die maximale Grösse von {{size}}",
+    "timedOut": "«{{name}}» konnte nicht in der erlaubten Zeit hochgeladen werden",
     "title": "Dateien hochladen",
     "busy": "«{{name}}» wird hochgeladen …",
     "idle": "Dateien hier ablegen oder klicken zum Hochladen"
