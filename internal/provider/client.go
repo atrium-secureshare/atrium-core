@@ -195,8 +195,9 @@ func (c *client) Download(ctx context.Context, shareID, email string) (*Content,
 
 // Upload streams a file body into a share at the given relative path (empty for
 // the share root). The body is sent chunked, so nothing is buffered in the core;
-// the provider authorizes and resolves the target traversal-safely.
-func (c *client) Upload(ctx context.Context, shareID, email, filename, contentType, path string, body io.Reader) error {
+// the provider authorizes and resolves the target traversal-safely. An empty
+// mtime sends no X-Atrium-Mtime header.
+func (c *client) Upload(ctx context.Context, shareID, email, filename, contentType, path, mtime string, body io.Reader) error {
 	p := "/api/v1/shares/" + url.PathEscape(shareID) + "/upload"
 	if path != "" {
 		p += "?path=" + url.QueryEscape(path)
@@ -205,6 +206,7 @@ func (c *client) Upload(ctx context.Context, shareID, email, filename, contentTy
 		p, shareID, email, "upload", body, map[string]string{
 			"Content-Type":      contentType,
 			"X-Atrium-Filename": filename,
+			"X-Atrium-Mtime":    mtime,
 		})
 	if err != nil {
 		return err

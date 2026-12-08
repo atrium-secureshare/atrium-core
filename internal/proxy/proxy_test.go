@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -34,6 +35,7 @@ type fakeProvider struct {
 	gotFilename    string
 	gotType        string
 	gotPath        string
+	gotMtime       string
 	gotBody        []byte
 }
 
@@ -53,9 +55,9 @@ func (f *fakeProvider) DownloadFolderFile(_ context.Context, shareID, fileID, em
 	return f.content, nil
 }
 
-func (f *fakeProvider) Upload(_ context.Context, shareID, email, filename, contentType, path string, body io.Reader) error {
+func (f *fakeProvider) Upload(_ context.Context, shareID, email, filename, contentType, path, mtime string, body io.Reader) error {
 	f.calledUpload, f.gotShareID, f.gotEmail = true, shareID, email
-	f.gotFilename, f.gotType, f.gotPath = filename, contentType, path
+	f.gotFilename, f.gotType, f.gotPath, f.gotMtime = filename, contentType, path, mtime
 	b, err := io.ReadAll(body)
 	f.gotBody = b
 	if err != nil {
@@ -204,6 +206,51 @@ func TestHandleUploadSuccess(t *testing.T) {
 	}
 	assertAudit(t, auditBuf, audit.EventUploadStart)
 	assertOperational(t, auditBuf, audit.EventUploadComplete)
+}
+
+func TestHandleUploadForwardsMtime(t *testing.T) {
+	// The proxy only checks for a base-10 integer; range checks such as a
+	// negative or future date are the provider's, so "-1" still passes.
+	for _, tc := range []struct {
+		header string
+		want   string
+	}{
+		{"1577836800", "1577836800"},
+		{"-1", "-1"},
+		{"", ""},
+		{"abc", ""},
+		{"0x10", ""},
+		{"1.7e9", ""},
+		{"99999999999999999999", ""},
+	} {
+		t.Run(tc.header, func(t *testing.T) {
+			fake := &fakeProvider{}
+			p, auditBuf := newProxy(fake, 1<<20)
+
+			req := authedRequest(http.MethodPost, "/api/shares/s1/upload", strings.NewReader("x"))
+			req.Header.Set("X-Atrium-Filename", "report.pdf")
+			if tc.header != "" {
+				req.Header.Set("X-Atrium-Mtime", tc.header)
+			}
+			rec := httptest.NewRecorder()
+			p.HandleUpload(rec, req)
+
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("status = %d, want 201", rec.Code)
+			}
+			if fake.gotMtime != tc.want {
+				t.Errorf("forwarded mtime = %q, want %q", fake.gotMtime, tc.want)
+			}
+			ev := assertAudit(t, auditBuf, audit.EventUploadStart)
+			got, recorded := ev["file_mtime"]
+			switch {
+			case tc.want == "" && recorded:
+				t.Errorf("file_mtime = %v, want no attribute", got)
+			case tc.want != "" && fmt.Sprintf("%.0f", got) != tc.want:
+				t.Errorf("file_mtime = %v, want %s", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestHandleUploadRequiresFilename(t *testing.T) {

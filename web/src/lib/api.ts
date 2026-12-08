@@ -166,6 +166,10 @@ export function uploadFile(
       'Content-Type',
       file.type || 'application/octet-stream',
     )
+    // Keeps the file's own modification date. Some Android pickers report a
+    // non-positive lastModified, which would be meaningless as a date.
+    const mtime = Math.floor(file.lastModified / 1000)
+    if (mtime > 0) xhr.setRequestHeader('X-Atrium-Mtime', String(mtime))
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total)
