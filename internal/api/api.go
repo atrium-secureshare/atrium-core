@@ -148,7 +148,7 @@ func handleListShares(shares ShareLister, logger *slog.Logger) http.HandlerFunc 
 		list, err := shares.ListShares(ctx, session.Email)
 		if err != nil {
 			// Generic 502; backend detail stays in the logs, never leaked.
-			if errors.Is(err, provider.ErrUnexpectedStatus) {
+			if errors.Is(err, provider.ErrUnexpectedStatus) || errors.Is(err, provider.ErrTokenRejected) {
 				http.Error(w, "An error occurred", http.StatusBadGateway)
 				return
 			}
@@ -260,7 +260,7 @@ func writeShareError(w http.ResponseWriter, err error) {
 		http.Error(w, "Access denied", http.StatusForbidden)
 	case errors.Is(err, provider.ErrShareGone):
 		http.Error(w, "Share expired or download limit reached", http.StatusGone)
-	case errors.Is(err, provider.ErrUnexpectedStatus):
+	case errors.Is(err, provider.ErrUnexpectedStatus), errors.Is(err, provider.ErrTokenRejected):
 		http.Error(w, "An error occurred", http.StatusBadGateway)
 	default:
 		http.Error(w, "Service temporarily unavailable", http.StatusServiceUnavailable)

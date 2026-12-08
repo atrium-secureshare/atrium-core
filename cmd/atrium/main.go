@@ -112,7 +112,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 func newProvider(cfg config.ProviderConfig, logger *slog.Logger) (provider.Service, error) {
 	switch cfg.Type {
 	case "nextcloud":
-		return provider.NewNextcloud(cfg.BaseURL, cfg.PrivateKeyPEM, cfg.StreamTimeout, logger)
+		return provider.NewNextcloud(cfg.BaseURL, cfg.PrivateKeyPEM, cfg.MaxTransferDuration, logger)
 	default:
 		return nil, fmt.Errorf("unknown PROVIDER_TYPE %q", cfg.Type)
 	}

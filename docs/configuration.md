@@ -18,6 +18,7 @@ operator reference; for the security design behind these settings see
 | `BRAND_NAME`         | `ATRIUM`| White-label brand label (injected as `window.__ATRIUM__`)        |
 | `BRAND_SUB`          | `Secure Share` | White-label brand sub-label                               |
 | `LOG_LEVEL`          | `info`  | Technical (non-audit) log level: `debug`\|`info`\|`warn`\|`error` |
+| `MAX_TRANSFER_DURATION` | `30m` | Max duration of one upload or download, browser to plugin; Go duration, must be positive. Exceeding it answers 408 while the client is still sending, otherwise 504. Upload tokens for the plugin are valid this long |
 | `MAX_UPLOAD_SIZE`    | `104857600` | Max upload size in bytes (100 MiB); larger uploads get 413, and the value reaches the client so it rejects them before transferring |
 | `OIDC_CLIENT_ID`     | none       | OIDC client id; required                                 |
 | `OIDC_CLIENT_SECRET` | none       | Confidential-client secret (token endpoint); required    |
@@ -27,7 +28,6 @@ operator reference; for the security design behind these settings see
 | `OIDC_REQUIRE_EMAIL_VERIFIED` | `true` | Reject logins without `email_verified`; set `false` only for a dev IdP |
 | `PROVIDER_BASE_URL`   | none       | Absolute base URL of the storage plugin app; required        |
 | `PROVIDER_JWT_PRIVATE_KEY` | none  | PEM ECDSA **P-256** private key for signing plugin tokens; required |
-| `PROVIDER_TIMEOUT`    | `30m`   | Bounds a single download/upload transfer to the plugin    |
 | `PROVIDER_TYPE`       | none       | Storage backend to bind at startup; required. Currently supported: `nextcloud` |
 | `SESSION_ABSOLUTE_TTL` | `12h` | Absolute session lifetime, regardless of activity; Go duration (`12h`, `1h30m`), must be positive |
 | `SESSION_IDLE_TTL`   | `0`     | Sign out after this much inactivity; Go duration (`1h`, `1h30m`); `0` disables it, and it must not exceed the absolute lifetime |

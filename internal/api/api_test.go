@@ -387,20 +387,22 @@ func TestShareEndpointErrorsMapToStatus(t *testing.T) {
 	// backend. A folder is share-scoped, so writeShareError distinguishes missing
 	// (404), forbidden (403) and gone (410) on top of the flat listing's 502/503,
 	// letting the recipient UI tell the causes apart. The flat listing maps only
-	// an unexpected status (502) and everything else (503). An error not in the
-	// switch falls through to the 503 default (here errStub).
+	// an unexpected status or a rejected token (502) and everything else (503).
+	// An error not in the switch falls through to the 503 default (here errStub).
 	for name, tc := range map[string]struct {
 		target     string
 		svc        stubTrust
 		wantStatus int
 	}{
-		"folder not found":    {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrShareNotFound}, http.StatusNotFound},
-		"folder forbidden":    {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrForbidden}, http.StatusForbidden},
-		"folder gone":         {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrShareGone}, http.StatusGone},
-		"folder bad gateway":  {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrUnexpectedStatus}, http.StatusBadGateway},
-		"folder unavailable":  {"/api/shares/tok1/folder", stubTrust{folderErr: errStub}, http.StatusServiceUnavailable},
-		"listing bad gateway": {"/api/shares", stubTrust{listErr: provider.ErrUnexpectedStatus}, http.StatusBadGateway},
-		"listing unavailable": {"/api/shares", stubTrust{listErr: errStub}, http.StatusServiceUnavailable},
+		"folder not found":       {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrShareNotFound}, http.StatusNotFound},
+		"folder forbidden":       {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrForbidden}, http.StatusForbidden},
+		"folder gone":            {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrShareGone}, http.StatusGone},
+		"folder bad gateway":     {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrUnexpectedStatus}, http.StatusBadGateway},
+		"folder token rejected":  {"/api/shares/tok1/folder", stubTrust{folderErr: provider.ErrTokenRejected}, http.StatusBadGateway},
+		"folder unavailable":     {"/api/shares/tok1/folder", stubTrust{folderErr: errStub}, http.StatusServiceUnavailable},
+		"listing bad gateway":    {"/api/shares", stubTrust{listErr: provider.ErrUnexpectedStatus}, http.StatusBadGateway},
+		"listing token rejected": {"/api/shares", stubTrust{listErr: provider.ErrTokenRejected}, http.StatusBadGateway},
+		"listing unavailable":    {"/api/shares", stubTrust{listErr: errStub}, http.StatusServiceUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, p, a := newHandlerWithProvider(t, tc.svc)

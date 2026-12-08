@@ -70,10 +70,10 @@ func run(logger *slog.Logger) error {
 		SessionAbsoluteTTL: 12 * time.Hour,
 		SecureCookies:      false,
 		Provider: config.ProviderConfig{
-			BaseURL:       stub.url,
-			PrivateKeyPEM: key,
-			MaxUploadSize: 100 << 20,
-			StreamTimeout: 30 * time.Minute,
+			BaseURL:             stub.url,
+			PrivateKeyPEM:       key,
+			MaxUploadSize:       100 << 20,
+			MaxTransferDuration: 30 * time.Minute,
 		},
 		Audit:    config.AuditConfig{Pseudonymize: false},
 		LogLevel: slog.LevelInfo,
@@ -93,7 +93,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	providerSvc, err := provider.NewNextcloud(cfg.Provider.BaseURL, cfg.Provider.PrivateKeyPEM, cfg.Provider.StreamTimeout, logger)
+	providerSvc, err := provider.NewNextcloud(cfg.Provider.BaseURL, cfg.Provider.PrivateKeyPEM, cfg.Provider.MaxTransferDuration, logger)
 	if err != nil {
 		return err
 	}

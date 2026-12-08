@@ -142,10 +142,13 @@ so HS256/`none` downgrades are structurally impossible). Tokens are short-lived
 (30s), pin `iss=atrium-core` and a per-backend `aud` (the Nextcloud backend uses
 `aud=atrium-plugin-nextcloud`), and carry the
 action plus (where applicable) `share_id`, `email`, and `ip`/`xff` audit
-context. Empty claims are omitted (e.g. `list-shares` has no `share_id`). Plugin
-error statuses map to sentinels (`403 → ErrForbidden`, `404 → ErrShareNotFound`)
-without leaking the backend response. Actions: `list-shares`, `download`,
-`list-folder`, `download-file`, `upload`, `healthcheck`.
+context. Empty claims are omitted (e.g. `list-shares` has no `share_id`). Upload
+tokens live `MAX_TRANSFER_DURATION` instead
+([#186](https://github.com/atrium-secureshare/atrium-core/issues/186)). Plugin
+errors map to sentinels by status and error code without leaking the backend
+response; a refused token answers 502, never access-denied. Actions:
+`list-shares`, `download`, `list-folder`, `download-file`, `upload`,
+`healthcheck`.
 
 Folder shares surface under `/api/shares/{id}/folder` (mode-filtered browsing),
 `/api/shares/{id}/folder/{fileID}/content` (child download, streamed through the

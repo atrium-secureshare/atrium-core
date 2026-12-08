@@ -90,8 +90,9 @@ type ProviderConfig struct {
 	// MaxUploadSize is the maximum accepted upload body size in bytes; larger
 	// uploads are rejected with 413 before any bytes reach the provider.
 	MaxUploadSize int64
-	// StreamTimeout bounds a single download or upload transfer to the provider.
-	StreamTimeout time.Duration
+	// MaxTransferDuration bounds one download or upload as a whole, browser to
+	// provider. An upload token lives as long.
+	MaxTransferDuration time.Duration
 }
 
 // TOSConfig configures the optional Terms-of-Service consent gate.
@@ -186,7 +187,7 @@ func Load() (Config, error) {
 	if cfg.Provider.MaxUploadSize, err = parseMaxUploadSize(os.Getenv("MAX_UPLOAD_SIZE")); err != nil {
 		return Config{}, err
 	}
-	if cfg.Provider.StreamTimeout, err = parseProviderTimeout(os.Getenv("PROVIDER_TIMEOUT")); err != nil {
+	if cfg.Provider.MaxTransferDuration, err = parseMaxTransferDuration(os.Getenv("MAX_TRANSFER_DURATION")); err != nil {
 		return Config{}, err
 	}
 	if cfg.Audit.Pseudonymize, err = parseBoolDefault("AUDIT_PSEUDONYMIZE", true); err != nil {
@@ -223,18 +224,18 @@ func parseMaxUploadSize(raw string) (int64, error) {
 	return n, nil
 }
 
-// parseProviderTimeout reads PROVIDER_TIMEOUT as a positive Go duration bounding a
-// single file transfer, defaulting to 30m for large downloads when unset.
-func parseProviderTimeout(raw string) (time.Duration, error) {
+// parseMaxTransferDuration reads MAX_TRANSFER_DURATION as a positive Go duration
+// bounding a single file transfer, defaulting to 30m for large files when unset.
+func parseMaxTransferDuration(raw string) (time.Duration, error) {
 	if raw == "" {
 		return 30 * time.Minute, nil
 	}
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		return 0, fmt.Errorf("PROVIDER_TIMEOUT must be a valid Go duration: %w", err)
+		return 0, fmt.Errorf("MAX_TRANSFER_DURATION must be a valid Go duration: %w", err)
 	}
 	if d <= 0 {
-		return 0, fmt.Errorf("PROVIDER_TIMEOUT must be positive, got %s", d)
+		return 0, fmt.Errorf("MAX_TRANSFER_DURATION must be positive, got %s", d)
 	}
 	return d, nil
 }

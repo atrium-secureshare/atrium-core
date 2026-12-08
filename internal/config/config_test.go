@@ -47,8 +47,8 @@ func TestLoadValid(t *testing.T) {
 	if cfg.Provider.MaxUploadSize != defaultMaxUploadSize {
 		t.Errorf("MaxUploadSize = %d, want default %d", cfg.Provider.MaxUploadSize, defaultMaxUploadSize)
 	}
-	if cfg.Provider.StreamTimeout != 30*time.Minute {
-		t.Errorf("StreamTimeout = %s, want default 30m", cfg.Provider.StreamTimeout)
+	if cfg.Provider.MaxTransferDuration != 30*time.Minute {
+		t.Errorf("MaxTransferDuration = %s, want default 30m", cfg.Provider.MaxTransferDuration)
 	}
 	if cfg.Provider.Type != "nextcloud" {
 		t.Errorf("Provider.Type = %q, want nextcloud", cfg.Provider.Type)
@@ -110,8 +110,8 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{"non-numeric MAX_UPLOAD_SIZE", "MAX_UPLOAD_SIZE", "not-a-number"},
 		{"zero MAX_UPLOAD_SIZE", "MAX_UPLOAD_SIZE", "0"},
 		{"negative MAX_UPLOAD_SIZE", "MAX_UPLOAD_SIZE", "-1"},
-		{"non-duration PROVIDER_TIMEOUT", "PROVIDER_TIMEOUT", "nope"},
-		{"negative PROVIDER_TIMEOUT", "PROVIDER_TIMEOUT", "-5m"},
+		{"non-duration MAX_TRANSFER_DURATION", "MAX_TRANSFER_DURATION", "nope"},
+		{"negative MAX_TRANSFER_DURATION", "MAX_TRANSFER_DURATION", "-5m"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			validEnv(t)
@@ -126,7 +126,7 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 func TestLoadProviderTransferOverrides(t *testing.T) {
 	validEnv(t)
 	t.Setenv("MAX_UPLOAD_SIZE", "1048576")
-	t.Setenv("PROVIDER_TIMEOUT", "5m")
+	t.Setenv("MAX_TRANSFER_DURATION", "5m")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -134,8 +134,8 @@ func TestLoadProviderTransferOverrides(t *testing.T) {
 	if cfg.Provider.MaxUploadSize != 1<<20 {
 		t.Errorf("MaxUploadSize = %d, want 1048576", cfg.Provider.MaxUploadSize)
 	}
-	if cfg.Provider.StreamTimeout != 5*time.Minute {
-		t.Errorf("StreamTimeout = %s, want 5m", cfg.Provider.StreamTimeout)
+	if cfg.Provider.MaxTransferDuration != 5*time.Minute {
+		t.Errorf("MaxTransferDuration = %s, want 5m", cfg.Provider.MaxTransferDuration)
 	}
 }
 
