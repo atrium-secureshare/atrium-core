@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.0.1](https://github.com/atrium-secureshare/atrium-core/compare/v2.0.0...v2.0.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* Bump @fontsource/public-sans from 5.3.0 to 5.3.1 in /web ([#195](https://github.com/atrium-secureshare/atrium-core/issues/195)) ([f784ef9](https://github.com/atrium-secureshare/atrium-core/commit/f784ef924b6211aa5ce4ddd1b837cea0c346af8f))
+* Bump @playwright/test from 1.65.2 to 1.66.0 in /e2e ([#191](https://github.com/atrium-secureshare/atrium-core/issues/191)) ([477d229](https://github.com/atrium-secureshare/atrium-core/commit/477d229149b5a28da7086ff2a7d7c7b241d0428b))
+* Bump @playwright/test from 1.65.2 to 1.66.0 in /web ([#193](https://github.com/atrium-secureshare/atrium-core/issues/193)) ([78dbfc6](https://github.com/atrium-secureshare/atrium-core/commit/78dbfc68c69ed2f60113afc65fddbb0b09bd01d3))
+* Bump @types/node from 26.6.11 to 26.6.12 in /web ([#194](https://github.com/atrium-secureshare/atrium-core/issues/194)) ([f485e07](https://github.com/atrium-secureshare/atrium-core/commit/f485e07529818768c77b4ae4df6fdfef92cfc6e2))
+* Bump golang.org/x/text from 0.44.0 to 0.45.0 ([#190](https://github.com/atrium-secureshare/atrium-core/issues/190)) ([11d7d2d](https://github.com/atrium-secureshare/atrium-core/commit/11d7d2d940f4841dd054cd9003f90a4f561d91fb))
+* Bump i18next from 27.2.11 to 27.2.12 in /web ([#198](https://github.com/atrium-secureshare/atrium-core/issues/198)) ([8c20a08](https://github.com/atrium-secureshare/atrium-core/commit/8c20a0807046344c8637c6fb1eb7350e9b77fb3a))
+* Bump lucide-react from 1.87.0 to 1.90.0 in /web ([#197](https://github.com/atrium-secureshare/atrium-core/issues/197)) ([e6c191e](https://github.com/atrium-secureshare/atrium-core/commit/e6c191e0f0d394111ff05ada916b4f69e95a60c2))
+* Bump oxlint from 1.96.0 to 1.97.0 in /web ([#192](https://github.com/atrium-secureshare/atrium-core/issues/192)) ([4e5f24f](https://github.com/atrium-secureshare/atrium-core/commit/4e5f24f70ebcf383a684a35375f3f07d5b6d3bfc))
+* Bump vite from 8.4.1 to 8.4.2 in /web ([#196](https://github.com/atrium-secureshare/atrium-core/issues/196)) ([b8f240b](https://github.com/atrium-secureshare/atrium-core/commit/b8f240b25cd51c40d72267c4a98dc57352862f5d))
+
 ## [2.0.0](https://github.com/atrium-secureshare/atrium-core/compare/v1.0.2...v2.0.0) (2026-12-08)
 
 
