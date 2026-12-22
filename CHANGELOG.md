@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.0.2](https://github.com/atrium-secureshare/atrium-core/compare/v2.0.1...v2.0.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* Bump @playwright/test from 1.66.0 to 1.66.1 in /e2e ([#202](https://github.com/atrium-secureshare/atrium-core/issues/202)) ([5375bf2](https://github.com/atrium-secureshare/atrium-core/commit/5375bf2f491e1e7809e65a77fe6a0e0676f4ee58))
+* Bump @playwright/test from 1.66.0 to 1.66.1 in /web ([#206](https://github.com/atrium-secureshare/atrium-core/issues/206)) ([373e6cf](https://github.com/atrium-secureshare/atrium-core/commit/373e6cf59e30a5dcd38a45a1e1d084c4e281d674))
+* Bump @types/react from 19.3.3 to 19.3.4 in /web ([#204](https://github.com/atrium-secureshare/atrium-core/issues/204)) ([25121c3](https://github.com/atrium-secureshare/atrium-core/commit/25121c31395340ec4b65e57c193970413d2103d9))
+* Bump i18next from 27.2.12 to 27.2.15 in /web ([#205](https://github.com/atrium-secureshare/atrium-core/issues/205)) ([3cce883](https://github.com/atrium-secureshare/atrium-core/commit/3cce88337805319c53655b1f33a9597e3cc879a1))
+* Bump i18next-browser-languagedetector from 8.3.1 to 8.3.2 in /web ([#201](https://github.com/atrium-secureshare/atrium-core/issues/201)) ([7a2d4b2](https://github.com/atrium-secureshare/atrium-core/commit/7a2d4b28921bd965afa8d22b686066834b92934f))
+* Bump lucide-react from 1.90.0 to 1.94.0 in /web ([#203](https://github.com/atrium-secureshare/atrium-core/issues/203)) ([361ce88](https://github.com/atrium-secureshare/atrium-core/commit/361ce88b23b1306db926437ee4286a49376dc0e5))
+* Bump oxlint from 1.97.0 to 1.98.0 in /web ([#207](https://github.com/atrium-secureshare/atrium-core/issues/207)) ([40465a9](https://github.com/atrium-secureshare/atrium-core/commit/40465a9a5e65c4453e2cdd5333bd80d4e7054ad1))
+* Bump prettier from 3.10.2 to 3.10.3 in /web ([#210](https://github.com/atrium-secureshare/atrium-core/issues/210)) ([48ffa98](https://github.com/atrium-secureshare/atrium-core/commit/48ffa986ddf779361e28072b99781638d64378dc))
+* Bump react-router-dom from 7.18.7 to 7.18.8 in /web ([#208](https://github.com/atrium-secureshare/atrium-core/issues/208)) ([0947652](https://github.com/atrium-secureshare/atrium-core/commit/09476528cbe4493819d42f526bfa8da0dd9fff51))
+* Bump typescript from 7.0.2 to 7.1.2 in /web ([#200](https://github.com/atrium-secureshare/atrium-core/issues/200)) ([0b6f388](https://github.com/atrium-secureshare/atrium-core/commit/0b6f388a678ead2d94cb16531d7273eed784ac77))
+* Bump vite from 8.4.2 to 8.4.4 in /web ([#209](https://github.com/atrium-secureshare/atrium-core/issues/209)) ([d9243c2](https://github.com/atrium-secureshare/atrium-core/commit/d9243c2c96a072ce03e204dc4b1e9a5bd5be39ec))
+
 ## [2.0.1](https://github.com/atrium-secureshare/atrium-core/compare/v2.0.0...v2.0.1) (2026-12-16)
 
 
